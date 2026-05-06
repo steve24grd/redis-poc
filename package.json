@@ -1,0 +1,24 @@
+{
+  "name": "redis-binance-bars-demo",
+  "version": "1.0.0",
+  "description": "Bun + TypeScript HTTP server that fetches Binance 5m bars, stores JSON in Redis, and demonstrates Redis RDB backups.",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "dev": "bun --watch src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "bun",
+    "typescript",
+    "redis",
+    "rdb",
+    "binance",
+    "ohlcv"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.3"
+  }
+}

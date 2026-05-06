@@ -1,0 +1,33 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: redis-bars-demo
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-rdb-data:/data
+
+  app:
+    image: oven/bun:1
+    container_name: bun-bars-api-demo
+    working_dir: /app
+    command: sh -lc "bun install && bun run start"
+    environment:
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 3000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      BINANCE_BASE_URL: https://data-api.binance.vision
+      ALLOW_FLUSHDB: "false"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - redis
+    volumes:
+      - .:/app
+
+volumes:
+  redis-rdb-data:
