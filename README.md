@@ -63,10 +63,12 @@ curl http://localhost:3000/redis/persistence
 
 `/redis/persistence` shows the active Redis `save` rules, `dir`, `dbfilename`, `LASTSAVE`, and selected `INFO persistence` fields.
 
-### Fetch latest Binance 5m bars and persist to Redis
+### Manually upsert latest Binance 5m bars into Redis
 
 ```bash
-curl "http://localhost:3000/bars/fetch?symbol=BTCUSDT&limit=12"
+curl -X POST http://localhost:3000/bars/upsert \
+  -H "content-type: application/json" \
+  -d '{"symbol":"BTCUSDT","limit":12}'
 ```
 
 This stores a key like:
@@ -84,10 +86,10 @@ bars:last:binance:BTCUSDT:5m
 meta:last-fetch
 ```
 
-### Fetch a specific UTC range
+### Manually upsert a specific UTC range
 
 ```bash
-curl -X POST http://localhost:3000/bars/fetch \
+curl -X POST http://localhost:3000/bars/upsert \
   -H "content-type: application/json" \
   -d '{
     "symbol": "BTCUSDT",
@@ -98,6 +100,8 @@ curl -X POST http://localhost:3000/bars/fetch \
 ```
 
 `saveNow: true` additionally calls `BGSAVE`, which is useful for a manual proof. Auto backup is already enabled by `redis.conf`.
+
+Binance bars are only written to Redis by `POST /bars/upsert`. `GET /bars/fetch` and `GET /fetch` return `405 Method Not Allowed` and do not write data.
 
 ### Read what is currently inside Redis via HTTP
 
@@ -165,10 +169,12 @@ docker compose exec redis redis-cli BGSAVE
    docker compose up --build
    ```
 
-2. In another terminal, fetch and persist bars:
+2. In another terminal, manually upsert bars:
 
    ```bash
-   curl "http://localhost:3000/bars/fetch?symbol=BTCUSDT&limit=12&saveNow=true"
+   curl -X POST http://localhost:3000/bars/upsert \
+     -H "content-type: application/json" \
+     -d '{"symbol":"BTCUSDT","limit":12,"saveNow":true}'
    ```
 
 3. Confirm Redis has keys:

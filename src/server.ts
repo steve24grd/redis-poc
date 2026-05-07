@@ -52,10 +52,10 @@ function corsHeaders(extra?: HeadersInit): HeadersInit {
   };
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders?: HeadersInit): Response {
   return new Response(JSON.stringify(body, null, 2), {
     status,
-    headers: corsHeaders({ "content-type": "application/json; charset=utf-8" }),
+    headers: corsHeaders({ "content-type": "application/json; charset=utf-8", ...extraHeaders }),
   });
 }
 
@@ -104,7 +104,7 @@ function pickValue(body: Record<string, unknown>, query: Record<string, unknown>
   return undefined;
 }
 
-async function parseFetchInput(request: Request, url: URL): Promise<{ input: FetchBarsInput; saveNow: boolean }> {
+async function parseUpsertInput(request: Request, url: URL): Promise<{ input: FetchBarsInput; saveNow: boolean }> {
   const body = await readBodyObject(request);
   const query = queryObject(url);
 
@@ -137,6 +137,33 @@ async function parseFetchInput(request: Request, url: URL): Promise<{ input: Fet
   return { input, saveNow };
 }
 
+async function upsertBars(request: Request, url: URL): Promise<Response> {
+  const { input, saveNow } = await parseUpsertInput(request, url);
+  const exchangePayload = await fetchBinanceBars(input);
+  const key = input.persistKey ?? buildBarsKey(input.symbol, exchangePayload);
+  const payload = buildPersistedPayload(exchangePayload, key);
+  await persistBarsPayload(redis, key, payload);
+
+  return jsonResponse({
+    ok: true,
+    persisted: true,
+    key,
+    barCount: payload.exchanges.binance.barCount,
+    rdb: {
+      autoBackup: "enabled by Redis save rules in redis/redis.conf",
+      manualBgsave: saveNow ? await triggerBackgroundSave(redis) : undefined,
+    },
+    payload,
+  });
+}
+
+function useUpsertEndpointResponse(): Response {
+  return jsonResponse({
+    ok: false,
+    error: "Binance bars are only upserted manually with POST /bars/upsert.",
+  }, 405, { allow: "POST" });
+}
+
 function helpText(): string {
   return `Redis Binance 5m bars demo
 
@@ -149,10 +176,9 @@ Endpoints:
   POST /redis/bgsave
   GET  /bars
   GET  /bars/latest
-  GET  /bars/fetch?symbol=BTCUSDT&limit=12
-  POST /bars/fetch
+  POST /bars/upsert
 
-POST /bars/fetch JSON example:
+POST /bars/upsert JSON example:
 {
   "symbol": "BTCUSDT",
   "start": "2026-01-01T00:00:00Z",
@@ -238,24 +264,12 @@ async function route(request: Request): Promise<Response> {
     return jsonResponse({ ok: true, key, payload });
   }
 
-  if (["GET", "POST"].includes(request.method) && ["/bars/fetch", "/fetch"].includes(path)) {
-    const { input, saveNow } = await parseFetchInput(request, url);
-    const exchangePayload = await fetchBinanceBars(input);
-    const key = input.persistKey ?? buildBarsKey(input.symbol, exchangePayload);
-    const payload = buildPersistedPayload(exchangePayload, key);
-    await persistBarsPayload(redis, key, payload);
+  if (request.method === "POST" && path === "/bars/upsert") {
+    return upsertBars(request, url);
+  }
 
-    return jsonResponse({
-      ok: true,
-      persisted: true,
-      key,
-      barCount: payload.exchanges.binance.barCount,
-      rdb: {
-        autoBackup: "enabled by Redis save rules in redis/redis.conf",
-        manualBgsave: saveNow ? await triggerBackgroundSave(redis) : undefined,
-      },
-      payload,
-    });
+  if (request.method === "GET" && ["/bars/upsert", "/bars/fetch", "/fetch"].includes(path)) {
+    return useUpsertEndpointResponse();
   }
 
   return jsonResponse({ ok: false, error: `Route not found: ${request.method} ${path}` }, 404);

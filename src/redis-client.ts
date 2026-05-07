@@ -183,7 +183,7 @@ export class RedisClient {
 
       socket.once("connect", settleResolve);
       socket.once("error", settleReject);
-      socket.on("data", (chunk) => this.handleData(chunk));
+      socket.on("data", (chunk) => this.handleData(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
       socket.on("close", () => {
         this.socket = null;
         this.authenticated = !this.options.password;
@@ -199,7 +199,7 @@ export class RedisClient {
 
     return new Promise<RedisValue>((resolve, reject) => {
       this.pending.push({ resolve, reject });
-      socket.write(encodeCommand(args), (error?: Error) => {
+      socket.write(encodeCommand(args), (error?: Error | null) => {
         if (error) reject(error);
       });
     });
